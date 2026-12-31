@@ -4,14 +4,10 @@
 
 ## 1. 밖에서 본 모습
 
-![트랙을 달리는 로봇 (3배속)](drive.gif)
-
-- [원래 속도 영상 받기 (38초, 소리 없음)](drive.mp4?raw=true)
+https://github.com/user-attachments/assets/65717ded-8e38-4f82-8d56-957564de2bd7
 
 ## 2. 로봇이 본 화면
 
-![로봇 카메라와 지도 (3배속)](assistant.gif)
+https://github.com/user-attachments/assets/3f51a486-bbc2-4234-bfbf-812a73d5d44c
 
 왼쪽은 로봇 카메라가 본 도로이고, 초록색은 로봇이 찾은 노란 선입니다. 오른쪽은 지도에서 로봇이 계산한 자기 위치입니다.
-
-- [원래 속도 영상 받기 (41초, 소리 없음)](assistant.mp4?raw=true)
