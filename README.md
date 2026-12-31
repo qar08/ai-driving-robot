@@ -32,6 +32,20 @@
 
 화면 코드는 [`src/assistant_drive.py`](src/assistant_drive.py) 안에 있습니다.
 
+### ROS2 노드
+
+| 노드 | 하는 일 |
+| --- | --- |
+| [`assistant_node`](src/assistant_node.py) | 이 로봇을 ROS2에 연결함. 명령을 받고 상태, 위치, 카메라 화면을 보냄 |
+| [`gyro_node`](src/ros2/my_gyro/my_gyro/gyro_node.py) | 자이로센서로 방향을 읽음 |
+| [`pid_node`](src/ros2/my_gyro/my_gyro/pid_node.py) | 목표 방향과의 차이로 바퀴 보정량을 계산함 |
+| [`graph_node`](src/ros2/my_gyro/my_gyro/graph_node.py) | 각도와 PID 값을 그래프로 보여 줌 |
+| [`robot_drive_node`](src/ros2/my_gyro/my_gyro/robot_drive_node.py) | 보정량만큼 바퀴를 돌림 |
+| [`wheel_node`](src/ros2/my_mapping/my_mapping/wheel_node.py) | 바퀴를 돌리고 돈 각도를 보냄 |
+| [`map_node`](src/ros2/my_mapping/my_mapping/map_node.py) | 방향과 거리로 위치를 계산해 지도를 그림 |
+
+자이로, PID, 맵핑 노드는 먼저 만든 별도 프로그램입니다. 연결 그림과 실행 방법은 [ROS2 설명](src/ros2/README.md)에 있습니다.
+
 ### 작동 영상
 
 “학교로 가줘”라고 하고 STOP 앞에 멈출 때까지입니다. (3배속)
@@ -49,6 +63,8 @@
 | USB 카메라 | 앞쪽 도로를 찍음 |
 | Python, OpenCV | 노란 선, 마커, STOP 표지판 찾기 |
 | Ollama (qwen2.5:1.5b) | 사람의 말을 이해하고 대답 |
+| ROS2 Humble | 노드끼리 값을 주고받음 |
+| BNO055 자이로센서 | 로봇의 방향을 잼 (자이로, PID, 맵핑 노드에서 사용) |
 
 ## 4. 실행 방법
 
@@ -90,7 +106,7 @@
 
 ## 7. 도움받은 자료
 
-- 수업 자료: 레고 모터 사용법, 마커와 STOP 표지판
+- 수업 자료: 레고 모터 사용법, 마커와 STOP 표지판, 자이로센서 읽기 코드(`bno055.py`)
 - Claude (AI 도구): 코드 작성과 수정, 가상 트랙 시험, 이 소개 글 작성
 - [OpenCV](https://opencv.org): 영상 처리
 - [Ollama](https://ollama.com): 로봇 안에서 AI 실행
