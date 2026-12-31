@@ -7,6 +7,9 @@
 세 파일은 같은 폴더에 있어야 합니다.
 
 - [`ros2`](ros2/README.md): 자이로, PID, 맵핑 ROS2 패키지
+- [`ros2/practice`](ros2/practice/README.md): 메시지 주고받기, 키보드 조종 실습
+- [`yolo`](yolo/README.md): YOLO 물체 인식 실습
+- [`lane_v1`](lane_v1/README.md): 차선 주행 이전 버전
 
 ## ROS2 노드 (`assistant_node.py`)
 
