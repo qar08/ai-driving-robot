@@ -1,8 +1,10 @@
 # 자율주행 2: 지도 + AI 어시스턴트 대화 + 출발/긴급 정지
 # 같은 폴더의 final_drive.py(차선 주행, 마커, STOP)를 그대로 불러와 쓴다. final_drive.py는 따로 실행하지 않는다
 # VS Code에서 실행(▶)하고 브라우저로 http://localhost:8000 을 연다. 끝내기: 터미널에서 Ctrl+C
+import glob
 import json
 import math
+import os
 import re
 import subprocess
 import threading
@@ -17,7 +19,7 @@ import numpy as np
 import final_drive as D
 
 D.setting['kp'] = 1.35    # 꺾는 세기. 코너에서 바깥으로 밀리면 0.1 키우고, 안쪽 선을 밟거나 흔들리면 0.1 줄임
-LAST_CORNER = 2.0          # 갈림길(정지로 가는 마지막 코너)을 이만큼(cm) 더 크게 돎
+LAST_CORNER = 2.0          # 갈림길(정지로 가는 마지막 코너)을 이만큼(cm) 더 크게 돎. 좌우 여유가 2cm 남짓이라 3을 넘기면 바깥 선을 밟음
 CORNER4 = 5.0              # 4번째 코너에서 가운데보다 이만큼(cm) 바깥(왼쪽)으로 돎. 좁게 돌면 1 키우고, 크게 돌면 1 줄임
 
 # ---------------- 목적지 ----------------
@@ -84,6 +86,9 @@ class Tracker:
         self.low = 0.0                       # 지금까지 왼쪽으로 가장 많이 돈 각도
         self.turn = 0.0
         self.corner = False                  # 마지막 코너를 돌았는지
+        self.far = 0.0                       # 굴러간 거리
+        self.turned = False                  # 갈림길에서 정지 쪽으로 다 돌았는지
+        self.pushed, self.shift_at = 0.0, 0.0      # 지금 바깥으로 미는 양(cm), 그때의 굴러간 거리
 
     def home(self):
         self.__init__()
@@ -91,6 +96,22 @@ class Tracker:
     def shift(self):
         """3번째 코너를 거의 돈 때부터 4번째 코너를 다 돌 때까지만 바깥쪽으로 붙는다"""
         return CORNER4 if self.low < math.radians(-215) and self.turn < self.low + math.radians(75) else 0
+
+    def last_corner(self):
+        """갈림길 앞에서 시작해, 정지 쪽으로 60도 돌 때까지. 각도가 틀리게 재지면 갈림길을 25cm 지난 곳에서 끝낸다"""
+        if not self.corner or self.place < FORK_AT - 35:
+            return False
+        if abs(self.turn - self.low - math.pi / 2) > math.radians(60) or self.place > FORK_AT + 25:
+            self.turned = True
+        return not self.turned
+
+    def smooth(self, goal):
+        """바깥으로 미는 양을 바꿀 때: 밀기 시작은 빠르게, 풀 때는 25cm쯤에 걸쳐 천천히 (한 번에 풀면 로봇이 확 꺾임)"""
+        step = max(0.0, self.far - self.shift_at)
+        self.shift_at = self.far
+        step *= 1.0 if abs(goal) > abs(self.pushed) and goal * self.pushed >= 0 else 0.2
+        self.pushed += max(-step, min(step, goal - self.pushed))
+        return self.pushed
 
     def before_corner(self):
         """왼쪽으로 크게 돌았는데 아직 마지막 코너를 안 돌았으면, 갈림길일 수 없는 자리"""
@@ -101,7 +122,7 @@ class Tracker:
             self.base = travel
         left, right = travel[0] - self.base[0], travel[1] - self.base[1]
         far, turn = (left + right) / 2, (left - right) / D.WHEEL_GAP
-        self.low, self.turn = min(self.low, turn), turn
+        self.low, self.turn, self.far = min(self.low, turn), turn, far
         if not self.rows or far - self.rows[-1][0] > 3:
             self.rows.append((far, turn))
         if not self.corner:
@@ -465,9 +486,10 @@ class GuideReader(D.SignReader):
         with app.lock:
             if running:
                 app.tracker.update(app.wheels.travel, app.side(), now)
-                D.setting['shift'] = app.tracker.shift()
-                if app.tracker.corner and FORK_AT - 35 < app.tracker.place < FORK_AT + 15:
-                    D.setting['shift'] = LAST_CORNER if app.side() == 'right' else -LAST_CORNER
+                goal = app.tracker.shift()
+                if app.tracker.last_corner():
+                    goal = LAST_CORNER if app.side() == 'right' else -LAST_CORNER
+                D.setting['shift'] = app.tracker.smooth(goal)
                 self.still_since, self.photo = now, None
                 if app.tracker.before_corner():
                     direction = None                               # 갈림길 전의 코너에서 마커를 잘못 읽어도 무시
@@ -570,8 +592,74 @@ PAGE = (PAGE.replace('@T', svg_path(rounded(ROAD + [FORK])[::2]) + f' L{FORK[0]}
         .replace('@A', _names['left']).replace('@B', _names['right']))
 
 
+class Recorder:
+    """달리는 동안의 카메라 화면과 지도를 모아 두었다가, 멈추면 바탕화면에 동영상(drive_시분초)으로 저장한다"""
+    FPS = 10
+
+    def loop(self):
+        frames, last, end = [], None, 0.0
+        while True:
+            time.sleep(0.05)
+            now, jpg = time.monotonic(), D.state['jpg']
+            if D.state['run']:
+                end = now + 1.5                                 # 멈춘 뒤 1.5초까지 담음
+            if now < end:
+                if jpg is not None and jpg is not last and len(frames) < 1500:
+                    last = jpg
+                    frames.append((now, jpg, app.tracker.place, app.side()))
+            elif frames:
+                try:
+                    if frames[-1][0] - frames[0][0] > 5:
+                        self.save(frames)
+                except Exception as e:                          # 녹화가 안 돼도 주행에는 영향이 없음
+                    print('동영상을 저장하지 못했습니다:', e, flush=True)
+                frames = []
+
+    def picture(self, jpg, place, side):
+        """왼쪽: 카메라, 오른쪽: 지도와 로봇 위치"""
+        spot = lambda q: tuple(int(v) for v in ((q[0] + 240) * 1.45 + 5, (q[1] - 25) * 1.45 + 5))
+        chart = np.full((240, 240, 3), 245, np.uint8)
+        for line in ROUTES.values():
+            cv2.polylines(chart, [np.array([spot(q) for q in line])], False, (60, 60, 60), 22)
+        route = ROUTES[side or 'left']
+        i = int(min(place, len(route) - 1))
+        cv2.polylines(chart, [np.array([spot(q) for q in route[:i + 1]])], False, (0, 200, 255), 4)
+        cv2.circle(chart, spot(route[i]), 9, (0, 0, 255), -1)
+        return np.hstack([cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), chart])
+
+    def save(self, frames):
+        name = f'{D.HOME}/Desktop/drive_{time.strftime("%H%M%S")}'
+        for kind, tail in (('mp4v', '.mp4'), ('MJPG', '.avi')):
+            film = cv2.VideoWriter(name + tail, cv2.VideoWriter_fourcc(*kind), self.FPS, (560, 240))
+            if film.isOpened():
+                break
+        else:
+            raise RuntimeError('동영상 저장 기능이 없습니다')
+        i = 0
+        for t in np.arange(frames[0][0], frames[-1][0], 1 / self.FPS):
+            while i + 1 < len(frames) and frames[i + 1][0] <= t:
+                i += 1
+            film.write(self.picture(*frames[i][1:]))
+        film.release()
+        print('동영상 저장:', name + tail, flush=True)
+
+
 class Web(D.Web):
     def do_GET(self):
+        if self.path == '/video':                               # 가장 최근 주행 동영상 받기
+            found = glob.glob(D.HOME + '/Desktop/drive_*.mp4') + glob.glob(D.HOME + '/Desktop/drive_*.avi')
+            if not found:
+                return self.reply('아직 동영상이 없습니다'.encode(), 'text/plain; charset=utf-8', 404)
+            newest = max(found, key=os.path.getmtime)
+            with open(newest, 'rb') as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Disposition', f'attachment; filename="{os.path.basename(newest)}"')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == '/':
             return self.reply(PAGE.encode(), 'text/html; charset=utf-8')
         super().do_GET()
@@ -611,7 +699,7 @@ def main():
     D.SignReader = GuideReader
     server = ThreadingHTTPServer(('127.0.0.1', D.PORT), Web)
     server.daemon_threads = True
-    for job in (server.serve_forever, app.watch, app.connect):
+    for job in (server.serve_forever, app.watch, app.connect, Recorder().loop):
         threading.Thread(target=job, daemon=True).start()
     print(f'브라우저에서 열기: http://localhost:{D.PORT}', flush=True)
     try:

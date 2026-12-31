@@ -22,6 +22,7 @@ TOP_SPEED = 32.0       # 명령 100일 때 1초에 가는 거리 (대략이면 �
 CAMERA_LAG = 0.08      # 사진이 찍힌 뒤 프로그램에 들어오기까지 걸리는 시간(초)
 MOTOR_LAG = 0.10       # 명령한 뒤 바퀴 속도가 바뀌기까지 걸리는 시간(초)
 PUSH = 5               # 바퀴가 1cm 덜 굴러갔을 때 더하는 힘
+BOOST = 45             # 바퀴가 턱에 걸려 서 있을 때 더 주는 힘의 최대. 걸린 채 못 가면 키움
 LEFT_PORT, RIGHT_PORT = 'F', 'E'
 
 # ---------------- 인식 설정값 ----------------
@@ -476,6 +477,7 @@ class Wheels(threading.Thread):
         self.travel = (0.0, 0.0)                             # 굴러간 거리 (왼쪽 cm, 오른쪽 cm)
         self.alive, self.error, self.power = True, None, (0, 0)
         self.last, self.time, self.owed = None, time.monotonic(), [0.0, 0.0]
+        self.idle, self.boost = [0.0, 0.0], [0.0, 0.0]       # 바퀴가 멈춰 있던 시간(초), 더 주는 힘
 
     def send(self, left, right):
         self.want, self.want_time = (left, right), time.monotonic()
@@ -520,12 +522,18 @@ class Wheels(threading.Thread):
         want = self.want if now - self.want_time < 0.5 else (0, 0)            # 명령이 끊기면 정지
         if want == (0, 0):
             self.owed, self.power = [0.0, 0.0], (0, 0)
+            self.idle, self.boost = [0.0, 0.0], [0.0, 0.0]
             return 0, 0
         power = []
         for i in (0, 1):                                                      # 덜 굴러간 만큼 힘을 조금 더하고, 더 굴러간 만큼 조금 뺌
             self.owed[i] += want[i] / 100 * TOP_SPEED * dt - moved[i]
             self.owed[i] = max(-1.0, min(2.0, self.owed[i]))                  # 많이 빼면 섰다 갔다 하므로 최대 5까지만
-            goal, step = max(0, min(100, want[i] + PUSH * self.owed[i])), 250 * dt
+            self.idle[i] = 0.0 if moved[i] > 0.01 else self.idle[i] + dt      # 가야 하는데 서 있으면 움직일 때까지 힘을 키움
+            if self.idle[i] > 0.2 and self.owed[i] > 0.5:
+                self.boost[i] = min(BOOST, self.boost[i] + 100 * dt)
+            elif self.idle[i] == 0:
+                self.boost[i] = max(0.0, self.boost[i] - 150 * dt)
+            goal, step = max(0, min(100, want[i] + PUSH * self.owed[i] + self.boost[i])), 250 * dt
             power.append(self.power[i] + max(-step, min(step, goal - self.power[i])) if self.power[i] else goal)
         self.power = tuple(power)
         return tuple(round(x) for x in power)
@@ -685,6 +693,8 @@ def drive(camera, wheels):
                 state['direction'] = finder.choice = None        # 새로 출발하면 마커도 새로 읽음
                 finder.turned = 0.0
                 print('출발', flush=True)
+        if state['run'] and moving and min(wheels.idle) > 4:       # 힘을 키워도 두 바퀴가 다 서 있음
+            stop('바퀴가 걸림')
         if state['run'] and near and not passed:
             stop('STOP 표지판')
             passed = True
