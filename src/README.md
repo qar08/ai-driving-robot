@@ -6,6 +6,8 @@
 
 세 파일은 같은 폴더에 있어야 합니다.
 
+- [`ros2`](ros2/README.md): 자이로, PID, 맵핑 ROS2 패키지
+
 ## ROS2 노드 (`assistant_node.py`)
 
 | 토픽 | 형식 | 하는 일 |
