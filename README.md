@@ -56,6 +56,16 @@ https://github.com/user-attachments/assets/3f51a486-bbc2-4234-bfbf-812a73d5d44c
 
 자이로, PID, 맵핑 노드는 먼저 만든 별도 프로그램입니다. 연결 그림과 실행 방법은 [ROS2 설명](src/ros2/README.md)에 있습니다.
 
+### 지금까지 한 실습
+
+| 순서 | 실습 | 코드 |
+| --- | --- | --- |
+| 1 | ROS2로 메시지 주고받기, 키보드로 조종하기 | [`src/ros2/practice`](src/ros2/practice/README.md) |
+| 2 | 자이로와 PID로 방향 맞추기, 지도 그리기 | [`src/ros2`](src/ros2/README.md) |
+| 3 | 카메라로 노란 선 사이 달리기 | [`src/lane_v1`](src/lane_v1/README.md) |
+| 4 | YOLO로 물체 찾기 | [`src/yolo`](src/yolo/README.md) |
+| 5 | 최종 과제: 말로 목적지를 정하는 자율주행 | [`src`](src/README.md) |
+
 ## 3. 사용한 것
 
 | 부품 또는 프로그램 | 하는 일 |
@@ -64,6 +74,7 @@ https://github.com/user-attachments/assets/3f51a486-bbc2-4234-bfbf-812a73d5d44c
 | Build HAT과 레고 모터 2개 | 바퀴를 돌리고 굴러간 거리를 잼 |
 | USB 카메라 | 앞쪽 도로를 찍음 |
 | Python, OpenCV | 노란 선, 마커, STOP 표지판 찾기 |
+| YOLOv8, Roboflow | 물체 인식 실습 |
 | Ollama (qwen2.5:1.5b) | 사람의 말을 이해하고 대답 |
 | ROS2 Humble | 노드끼리 값을 주고받음 |
 | BNO055 자이로센서 | 로봇의 방향을 잼 (자이로, PID, 맵핑 노드에서 사용) |
@@ -110,6 +121,7 @@ https://github.com/user-attachments/assets/3f51a486-bbc2-4234-bfbf-812a73d5d44c
 
 - 수업 자료: 레고 모터 사용법, 마커와 STOP 표지판, 자이로센서 읽기 코드(`bno055.py`)
 - Claude (AI 도구): 코드 작성과 수정, 가상 트랙 시험, 이 소개 글 작성
+- [Ultralytics YOLOv8](https://docs.ultralytics.com), [Roboflow](https://roboflow.com): 물체 인식 학습
 - [OpenCV](https://opencv.org): 영상 처리
 - [Ollama](https://ollama.com): 로봇 안에서 AI 실행
 
